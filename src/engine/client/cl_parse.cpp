@@ -41,6 +41,7 @@ static const char *const svc_strings[ 256 ] =
 	"svc_bad",
 	"svc_nop",
 	"svc_gamestate",
+	"svc_gamestatePartial",
 	"svc_configstring",
 	"svc_baseline",
 	"svc_serverCommand",
