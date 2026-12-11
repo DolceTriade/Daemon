@@ -342,11 +342,6 @@ void SV_SendClientGameState( client_t *client )
 	Log::Debug( "Going from CS_CONNECTED to CS_PRIMED for %s", client->name );
 	client->state = clientState_t::CS_PRIMED;
 
-	// when we receive the first packet from the client, we will
-	// notice that it is from a different serverid and that the
-	// gamestate message was not just sent, forcing a retransmit
-	client->gamestateMessageNum = client->netchan.outgoingSequence;
-
 	MSG_Init( &msg, msgBuffer, sizeof( msgBuffer ) );
 
 	// NOTE, MRE: all server->client messages now acknowledge
@@ -387,11 +382,9 @@ void SV_SendClientGameState( client_t *client )
 			continue;
 		}
 
-		MSG_WriteByte( &msg, svc_baseline );
-		MSG_WriteDeltaEntity( &msg, &nullstate, base, true );
-
 		if ( MAX_MSGLEN - msg.cursize < 128 ) {
-			// We have too many entities to put them all into one msg_t, so split it here
+			// Start a continuation only when there is another baseline to send.
+			// Existing clients need a baseline before the continuation's EOF.
 			MSG_WriteByte( &msg, svc_gamestatePartial );
 			SV_SendMessageToClient( &msg, client );
 
@@ -399,6 +392,9 @@ void SV_SendClientGameState( client_t *client )
 			MSG_WriteLong( &msg, client->lastClientCommand );
 			MSG_WriteByte( &msg, svc_gamestate );
 		}
+
+		MSG_WriteByte( &msg, svc_baseline );
+		MSG_WriteDeltaEntity( &msg, &nullstate, base, true );
 	}
 
 	MSG_WriteByte( &msg, svc_EOF );
@@ -407,6 +403,18 @@ void SV_SendClientGameState( client_t *client )
 
 	// NERVE - SMF - debug info
 	Log::Debug( "Sending %i bytes in gamestate to client: %i", msg.cursize, client - svs.clients );
+
+	// The client keeps its old server ID until it receives the final chunk.
+	// Count the in-flight message and each queued message ahead of that chunk.
+	client->gamestateMessageNum = client->netchan.outgoingSequence;
+	if ( client->netchan.unsentFragments )
+	{
+		++client->gamestateMessageNum;
+	}
+	for ( const netchan_buffer_t *queued = client->netchan_start_queue; queued; queued = queued->next )
+	{
+		++client->gamestateMessageNum;
+	}
 
 	// deliver this to the client
 	SV_SendMessageToClient( &msg, client );

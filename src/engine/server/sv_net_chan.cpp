@@ -130,8 +130,8 @@ void SV_Netchan_Transmit( client_t *client, msg_t *msg )
 
 		client->netchan_end_queue = netbuf;
 
-		// emit the next fragment of the current message for now
-		Netchan_TransmitNextFragment( &client->netchan );
+		// Start the oldest queued message if this was the last fragment.
+		SV_Netchan_TransmitNextFragment( client );
 	}
 	else
 	{

@@ -143,7 +143,7 @@ struct client_t
 	int            reliableSent; // last sent reliable message, not necessarily acknowledged yet
 	int            messageAcknowledge;
 
-	int            gamestateMessageNum; // netchan->outgoingSequence of gamestate
+	int            gamestateMessageNum; // netchan sequence of the final gamestate chunk
 
 	usercmd_t      lastUsercmd;
 	int            lastMessageNum; // for delta compression
