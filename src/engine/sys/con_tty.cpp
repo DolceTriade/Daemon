@@ -200,6 +200,17 @@ static void CON_Back()
 	WriteToStdout("\b \b");
 }
 
+static int CON_TextColumns( size_t begin, size_t end )
+{
+	const auto& text = TTY_field.GetText();
+	int columns = 0;
+	for ( size_t i = begin; i < end; ++i )
+	{
+		columns += std::max( 0, wcwidth( text[i] ) );
+	}
+	return columns;
+}
+
 /*
 ==================
 CON_Hide
@@ -231,12 +242,17 @@ static void CON_Hide()
 		}
 		else
 		{
-			for ( int i = TTY_field.GetText().size(); i-- > 0; )
+			const size_t cursor = TTY_field.GetCursorPos();
+			const int prefix = CON_TextColumns( 0, cursor ) + 1; // Include the prompt.
+			const int suffix = CON_TextColumns( cursor, TTY_field.GetText().size() );
+			for ( int i = 0; i < suffix; ++i )
+			{
+				WriteToStdout( " " );
+			}
+			for ( int i = 0; i < prefix + suffix; ++i )
 			{
 				CON_Back();
 			}
-
-			CON_Back(); // Delete "]"
 		}
 		ttycon_hide++;
 	}
@@ -246,8 +262,7 @@ static void CON_Hide()
 ==================
 CON_Show
 
-Show the current line
-FIXME need to position the cursor if needed?
+Show the current line and restore the editing cursor.
 ==================
 */
 static void CON_Show()
@@ -272,6 +287,11 @@ static void CON_Show()
 				WriteToStdout( "]" );
 				std::string text = Str::UTF32To8( TTY_field.GetText() );
 				WriteToStdout( text.c_str() );
+				const int suffix = CON_TextColumns( TTY_field.GetCursorPos(), TTY_field.GetText().size() );
+				for ( int i = 0; i < suffix; ++i )
+				{
+					WriteToStdout( "\b" );
+				}
 			}
 		}
 	}
@@ -370,6 +390,85 @@ void CON_Init_TTY()
 	ttycon_on = true;
 }
 
+// A terminal can deliver the bytes of an escape sequence in separate reads.
+static bool CON_HandleEscapeKey( unsigned char key )
+{
+	static enum { NONE, ESCAPE, CSI, SS3, HOME_TILDE, END_TILDE } state = NONE;
+	if ( key == '\x1b' )
+	{
+		state = ESCAPE;
+		return true;
+	}
+	if ( state == ESCAPE )
+	{
+		state = key == '[' ? CSI : key == 'O' ? SS3 : NONE;
+		return state != NONE;
+	}
+	if ( state == NONE )
+	{
+		return false;
+	}
+	if ( state == CSI )
+	{
+		switch ( key )
+		{
+			case '1':
+			case '7':
+				state = HOME_TILDE;
+				return true;
+			case '4':
+			case '8':
+				state = END_TILDE;
+				return true;
+		}
+	}
+	if ( state == HOME_TILDE || state == END_TILDE )
+	{
+		key = key == '~' ? ( state == HOME_TILDE ? 'H' : 'F' ) : 0;
+	}
+
+	state = NONE;
+	switch ( key )
+	{
+		case 'A':
+			CON_Hide();
+			TTY_field.HistoryPrev();
+			CON_Show();
+			CON_FlushIn();
+			break;
+		case 'B':
+			CON_Hide();
+			TTY_field.HistoryNext();
+			CON_Show();
+			CON_FlushIn();
+			break;
+		case 'C':
+			CON_Hide();
+			TTY_field.CursorRight();
+			CON_Show();
+			break;
+		case 'D':
+			CON_Hide();
+			TTY_field.CursorLeft();
+			CON_Show();
+			break;
+		case 'H':
+			CON_Hide();
+			TTY_field.CursorStart();
+			CON_Show();
+			break;
+		case 'F':
+			CON_Hide();
+			TTY_field.CursorEnd();
+			CON_Show();
+			break;
+		default:
+			CON_FlushIn();
+			break;
+	}
+	return true;
+}
+
 /*
 ==================
 CON_Input_TTY
@@ -386,7 +485,7 @@ char *CON_Input_TTY()
 	{
 		avail = read( STDIN_FILENO, &key, 1 );
 
-		if ( avail != -1 )
+		if ( avail == 1 )
 		{
 			// Reverse search mode handling
 			if ( TTY_field.IsReverseSearchActive() )
@@ -454,6 +553,11 @@ char *CON_Input_TTY()
 				return nullptr;
 			}
 
+			if ( CON_HandleEscapeKey( key ) )
+			{
+				return nullptr;
+			}
+
 			// we have something
 			// backspace?
 			// NOTE TTimo testing a lot of values .. seems it's the only way to get it to work everywhere
@@ -500,43 +604,6 @@ char *CON_Input_TTY()
 					TTY_field.Clear();
 					CON_Show();
 					return nullptr;
-				}
-
-				avail = read( STDIN_FILENO, &key, 1 );
-
-				if ( avail != -1 )
-				{
-					// VT 100 keys
-					if ( key == '[' || key == 'O' )
-					{
-						avail = read( STDIN_FILENO, &key, 1 );
-
-						if ( avail != -1 )
-						{
-							switch ( key )
-							{
-								case 'A':
-									CON_Hide();
-									TTY_field.HistoryPrev();
-									CON_Show();
-									CON_FlushIn();
-									return nullptr;
-
-								case 'B':
-									CON_Hide();
-									TTY_field.HistoryNext();
-									CON_Show();
-									CON_FlushIn();
-									return nullptr;
-
-								case 'C':
-									return nullptr;
-
-								case 'D':
-									return nullptr;
-							}
-						}
-					}
 				}
 
 				CON_FlushIn();

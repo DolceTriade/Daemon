@@ -59,7 +59,7 @@ namespace Console {
                 return;
             }
 
-            if (!GetEnv().SetInputText("/set " + Cmd::Escape(name) + " " + Cmd::Escape(Cvar::GetValue(name)))) {
+            if (!Cmd::GetEnv()->SetInputText("/set " + Cmd::Escape(name) + " " + Cmd::Escape(Cvar::GetValue(name)))) {
                 Print("editcvar requires an interactive console input field");
             }
         }
