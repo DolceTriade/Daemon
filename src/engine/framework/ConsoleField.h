@@ -32,12 +32,13 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define FRAMEWORK_CONSOLE_FIELD_H_
 
 #include "ConsoleHistory.h"
+#include "CommandSystem.h"
 #include "common/LineEditData.h"
 #include "common/String.h"
 
 namespace Console {
 
-    class Field : public Util::LineEditData {
+    class Field : public Util::LineEditData, private Cmd::DefaultEnvironment {
         public:
             Field(int size);
 
@@ -58,6 +59,9 @@ namespace Console {
             bool IsReverseSearchActive() const;
             const std::string& GetSearchPattern() const;
 
+        protected:
+            bool SetInputText(Str::StringRef text) override;
+
         private:
             History hist;
 
@@ -67,6 +71,7 @@ namespace Console {
             size_t currentMatch;
             std::string savedFieldText;
     };
+
 
 }
 

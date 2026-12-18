@@ -31,8 +31,44 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "qcommon/q_shared.h"
 #include "ConsoleField.h"
 #include "CommandSystem.h"
+#include "common/Cvar.h"
+#include "CvarSystem.h"
 
 namespace Console {
+
+    bool Field::SetInputText(Str::StringRef text) {
+        CancelReverseSearch();
+        SetText(Str::UTF8To32(text));
+        return true;
+    }
+
+    class EditCvarCmd: public Cmd::StaticCmd {
+    public:
+        EditCvarCmd(): Cmd::StaticCmd("editcvar", Cmd::BASE, "puts a cvar assignment in the console input") {}
+
+        void Run(const Cmd::Args& args) const override {
+            if (args.Argc() != 2) {
+                PrintUsage(args, "<variable>", "");
+                return;
+            }
+
+            const std::string& name = args.Argv(1);
+            int flags;
+            if (!Cvar::GetFlags(name, flags)) {
+                Print("Unknown cvar: " + name);
+                return;
+            }
+
+            if (!GetEnv().SetInputText("/set " + Cmd::Escape(name) + " " + Cmd::Escape(Cvar::GetValue(name)))) {
+                Print("editcvar requires an interactive console input field");
+            }
+        }
+
+        Cmd::CompletionResult Complete(int argNum, const Cmd::Args&, Str::StringRef prefix) const override {
+            return argNum == 1 ? Cvar::Complete(prefix) : Cmd::CompletionResult{};
+        }
+    };
+    static EditCvarCmd EditCvarCmdRegistration;
 
     Field::Field(int size)
         : LineEditData(size),
@@ -60,11 +96,11 @@ namespace Console {
 
         std::string current = Str::UTF32To8(GetText());
         if (current[0] == '/' or current[0] == '\\') {
-            Cmd::BufferCommandText(current.c_str() + 1, true);
+            Cmd::BufferCommandText(current.c_str() + 1, true, this);
         } else if (defaultCommand.empty()) {
-            Cmd::BufferCommandText(current, true);
+            Cmd::BufferCommandText(current, true, this);
         } else {
-            Cmd::BufferCommandText(defaultCommand + " " + Cmd::Escape(current), true);
+            Cmd::BufferCommandText(defaultCommand + " " + Cmd::Escape(current), true, this);
         }
         hist.Add(std::move(current));
 

@@ -65,7 +65,30 @@ static int            TTY_eof;
 
 static struct termios TTY_tc;
 
-static Console::Field TTY_field(INT_MAX);
+static void CON_Hide();
+static void CON_Show();
+
+class TTYField final : public Console::Field
+{
+public:
+	TTYField() : Field(INT_MAX) {}
+
+protected:
+	bool SetInputText(Str::StringRef text) override
+	{
+		if ( !ttycon_on )
+		{
+			return false;
+		}
+
+		CON_Hide();
+		Field::SetInputText(text);
+		CON_Show();
+		return true;
+	}
+};
+
+static TTYField TTY_field;
 
 void WriteToStdout(const char* text) {
 

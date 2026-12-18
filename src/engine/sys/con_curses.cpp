@@ -52,7 +52,6 @@ void CON_Print_TTY( const char *message );
 
 static bool curses_on = false;
 static bool dump_logs = false;
-static Console::Field input_field(INT_MAX);
 static WINDOW   *borderwin;
 static WINDOW   *logwin;
 static WINDOW   *inputwin;
@@ -64,6 +63,22 @@ static char     *insert = logbuf;
 static int      scrollline = 0;
 static int      lastline = 1;
 static bool     forceRedraw = false;
+
+class CursesField final : public Console::Field
+{
+public:
+	CursesField() : Field(INT_MAX) {}
+
+protected:
+	bool SetInputText(Str::StringRef text) override
+	{
+		Field::SetInputText(text);
+		forceRedraw = true;
+		return true;
+	}
+};
+
+static CursesField input_field;
 
 #ifndef _WIN32
 static int      stderr_fd;

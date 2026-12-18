@@ -208,9 +208,6 @@ namespace Cmd {
      * A DefaultEnvironment in CommandSystem can be inherited from
      * when not all calls are redefined.
      *
-     * Note that the environment is only used to support the print redirection
-     * for rcon. Changing that mechanism is TODO but will allow the removal of
-     * Environment.
      */
     class Environment {
         public:
@@ -218,6 +215,7 @@ namespace Cmd {
 
             virtual void Print(Str::StringRef text) = 0;
             virtual void ExecuteAfter(Str::StringRef text, bool parseCvars = false) = 0;
+            virtual bool SetInputText(Str::StringRef) { return false; }
     };
 
     // Engine calls available everywhere
